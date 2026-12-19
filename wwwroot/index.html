@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nontransitive Arena</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans selection:bg-indigo-500 selection:text-white">
+  <div class="max-w-5xl mx-auto px-4 py-8">
+    <!-- Header -->
+    <header class="flex flex-wrap items-center justify-between gap-4 mb-8">
+      <div>
+        <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight bg-gradient-to-r from-indigo-400 via-purple-400 to-pink-400 bg-clip-text text-transparent">
+          ⚔️ Nontransitive Arena
+        </h1>
+        <p class="text-slate-400 text-sm mt-1">
+          Provably fair generalized Rock-Paper-Scissors &bull; <span id="moveCountBadge" class="text-indigo-300 font-semibold">3 moves</span>
+        </p>
+      </div>
+      <div class="flex gap-2">
+        <button id="openHelpBtn" class="px-4 py-2 rounded-xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-600/30 font-semibold text-sm transition">
+          🤖 AI Help Bot
+        </button>
+        <button id="openSettingsBtn" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow-lg shadow-indigo-900/40 transition">
+          ⚙️ Settings
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Game Card -->
+    <main class="grid lg:grid-cols-3 gap-6">
+      <section class="lg:col-span-2 bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-xl">
+        <!-- HMAC Commitment Box -->
+        <div class="mb-6 p-4 rounded-xl bg-slate-950 border border-slate-800">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span class="text-xs uppercase tracking-wider font-bold text-indigo-400">🔒 Computer HMAC Commitment (SHA-256)</span>
+            <button id="newRoundBtn" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+              New Round
+            </button>
+          </div>
+          <code id="hmacDisplay" class="block text-xs text-slate-300 break-all font-mono">Loading...</code>
+        </div>
+
+        <!-- Move Selection Grid -->
+        <h2 class="text-sm uppercase tracking-wider text-slate-400 font-semibold mb-3">Choose your move</h2>
+        <div id="movesGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-6"></div>
+
+        <!-- Result Panel -->
+        <div id="resultPanel" class="hidden rounded-2xl p-5 border transition-all">
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p class="text-xs uppercase tracking-wider opacity-80">Result</p>
+              <p id="resultText" class="text-3xl font-black"></p>
+            </div>
+            <div class="flex items-center gap-6 text-sm">
+              <div class="text-center">
+                <p class="text-xs opacity-70">You</p>
+                <p id="playerMoveText" class="font-bold text-lg"></p>
+              </div>
+              <span class="text-xl opacity-50">vs</span>
+              <div class="text-center">
+                <p class="text-xs opacity-70">Computer</p>
+                <p id="computerMoveText" class="font-bold text-lg"></p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Fairness Verification -->
+          <div class="mt-4 pt-4 border-t border-white/10 text-xs space-y-2">
+            <p><span class="text-slate-400">Secret Key:</span> <code id="keyDisplay" class="font-mono break-all text-amber-300"></code></p>
+            <div class="flex flex-wrap items-center gap-3">
+              <button id="verifyHmacBtn" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 font-semibold transition">
+                Verify HMAC in Browser
+              </button>
+              <span id="verifyStatus" class="font-semibold"></span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Side Panel: Rules Snapshot & Quick AI Bot -->
+      <aside class="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col">
+        <h2 class="text-sm uppercase tracking-wider text-slate-400 font-semibold mb-3">🔄 Current Cycle</h2>
+        <p class="text-xs text-slate-400 mb-3">
+          Each move <span class="text-emerald-400 font-semibold">beats the previous <span id="halfCount">1</span></span> move(s) and loses to the next.
+        </p>
+        <ol id="cycleList" class="space-y-1.5 text-sm mb-6"></ol>
+
+        <div class="mt-auto pt-4 border-t border-slate-800">
+          <p class="text-xs text-slate-400 mb-2">Need help with rules or odds?</p>
+          <button id="openHelpBtn2" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition">
+            Ask the AI Help Bot
+          </button>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-xl font-bold">⚙️ Game Settings</h2>
+        <button id="closeSettingsBtn" class="text-slate-400 hover:text-white text-xl">&times;</button>
+      </div>
+      <p class="text-xs text-slate-400 mb-4">
+        Drag handles (<span class="font-bold">⋮⋮</span>) to reorder moves. You must have an <strong>odd number (&ge; 3)</strong> of unique moves.
+        Each move beats the previous half of the list (wrapping around).
+      </p>
+
+      <ul id="settingsMoveList" class="space-y-2 max-h-72 overflow-y-auto pr-1 mb-4"></ul>
+
+      <div id="settingsError" class="hidden mb-3 text-xs text-rose-400 bg-rose-950/50 border border-rose-800 rounded-lg p-2.5"></div>
+
+      <div class="flex flex-wrap gap-2 justify-between items-center">
+        <div class="flex gap-2">
+          <button id="addMoveBtn" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-semibold transition">+ Add Move</button>
+          <button id="resetDefaultBtn" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm text-slate-300 transition">Reset RPS</button>
+        </div>
+        <button id="saveSettingsBtn" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold transition">
+          Save & Play
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI Help Bot Modal -->
+  <div id="helpModal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl flex flex-col max-h-[85vh]">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-xl font-bold">🤖 AI Help Bot</h2>
+        <button id="closeHelpBtn" class="text-slate-400 hover:text-white text-xl">&times;</button>
+      </div>
+      <div id="chatBox" class="flex-1 overflow-y-auto space-y-3 mb-4 pr-1 min-h-[200px] bg-slate-950/60 border border-slate-800 rounded-xl p-3 text-sm">
+        <div class="bg-slate-800/80 text-slate-200 rounded-xl px-3 py-2">
+          Hi! Ask me things like:<br/>
+          &bull; <em>"What move wins against Rock?"</em><br/>
+          &bull; <em>"Does Paper beat Rock?"</em><br/>
+          &bull; <em>"What is the best strategy?"</em>
+        </div>
+      </div>
+      <form id="chatForm" class="flex gap-2">
+        <input id="chatInput" type="text" placeholder="Ask a question..." class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-emerald-500" />
+        <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition">
+          Send
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const NICE_NAMES = [
+      "Osiris", "Fire", "Borg", "Lizard", "Spock", "Valkyrie", "Nebula", "Titan",
+      "Aegis", "Photon", "Kraken", "Zephyr", "Obsidian", "Quantum", "Phoenix",
+      "Atlas", "Solstice", "Cipher", "Hydra", "Vortex", "Ember", "Rune", "Nova"
+    ];
+
+    let moves = ["Rock", "Paper", "Scissors"];
+    let currentRoundId = null;
+    let currentHmac = null;
+    let lastReveal = null;
+    let sortableInstance = null;
+
+    const movesGrid = document.getElementById("movesGrid");
+    const hmacDisplay = document.getElementById("hmacDisplay");
+    const resultPanel = document.getElementById("resultPanel");
+    const cycleList = document.getElementById("cycleList");
+    const moveCountBadge = document.getElementById("moveCountBadge");
+    const halfCount = document.getElementById("halfCount");
+
+    function renderGameUI() {
+      moveCountBadge.textContent = `${moves.length} moves`;
+      halfCount.textContent = (moves.length - 1) / 2;
+
+      movesGrid.innerHTML = "";
+      moves.forEach((name, idx) => {
+        const btn = document.createElement("button");
+        btn.className = "py-4 px-3 rounded-xl bg-slate-800 hover:bg-indigo-600 border border-slate-700 hover:border-indigo-400 font-bold text-base shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all";
+        btn.textContent = name;
+        btn.onclick = () => playMove(idx);
+        movesGrid.appendChild(btn);
+      });
+
+      cycleList.innerHTML = "";
+      moves.forEach((name, idx) => {
+        const li = document.createElement("li");
+        li.className = "flex items-center gap-2 text-slate-300";
+        li.innerHTML = `<span class="w-5 h-5 rounded-full bg-indigo-500/20 text-indigo-300 text-xs flex items-center justify-center font-bold">${idx + 1}</span> <span>${escapeHtml(name)}</span>`;
+        cycleList.appendChild(li);
+      });
+    }
+
+    async function startNewRound() {
+      resultPanel.classList.add("hidden");
+      document.getElementById("verifyStatus").textContent = "";
+      hmacDisplay.textContent = "Generating HMAC...";
+      lastReveal = null;
+
+      const res = await fetch("/api/new-round", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ moves })
+      });
+      const data = await res.json();
+      currentRoundId = data.roundId;
+      currentHmac = data.hmac;
+      hmacDisplay.textContent = currentHmac;
+    }
+
+    async function playMove(playerIndex) {
+      if (!currentRoundId) return;
+      const res = await fetch("/api/play", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ roundId: currentRoundId, playerIndex })
+      });
+      if (!res.ok) {
+        await startNewRound();
+        return;
+      }
+      const data = await res.json();
+      lastReveal = data;
+      currentRoundId = null;
+
+      const styles = {
+        Win: "bg-emerald-950/60 border-emerald-500/60 text-emerald-100",
+        Lose: "bg-rose-950/60 border-rose-500/60 text-rose-100",
+        Draw: "bg-amber-950/60 border-amber-500/60 text-amber-100"
+      };
+      const labels = { Win: "🎉 YOU WIN!", Lose: "💀 YOU LOSE", Draw: "🤝 DRAW" };
+
+      resultPanel.className = `rounded-2xl p-5 border transition-all ${styles[data.result]}`;
+      document.getElementById("resultText").textContent = labels[data.result];
+      document.getElementById("playerMoveText").textContent = data.playerMove;
+      document.getElementById("computerMoveText").textContent = data.computerMove;
+      document.getElementById("keyDisplay").textContent = data.key;
+      document.getElementById("verifyStatus").textContent = "";
+    }
+
+    document.getElementById("verifyHmacBtn").onclick = async () => {
+      if (!lastReveal) return;
+      const enc = new TextEncoder();
+      const key = await crypto.subtle.importKey(
+        "raw", enc.encode(lastReveal.key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+      );
+      const sig = await crypto.subtle.sign("HMAC", key, enc.encode(lastReveal.computerMove));
+      const computed = Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, "0")).join("");
+      const statusEl = document.getElementById("verifyStatus");
+      if (computed === lastReveal.hmac) {
+        statusEl.textContent = "✅ Verified! Matches original HMAC.";
+        statusEl.className = "font-semibold text-emerald-400";
+      } else {
+        statusEl.textContent = "❌ Mismatch!";
+        statusEl.className = "font-semibold text-rose-400";
+      }
+    };
+
+    document.getElementById("newRoundBtn").onclick = startNewRound;
+
+    // Settings Modal Logic
+    const settingsModal = document.getElementById("settingsModal");
+    const settingsMoveList = document.getElementById("settingsMoveList");
+    const settingsError = document.getElementById("settingsError");
+
+    function getRandomNiceName(existing) {
+      const lowerSet = new Set(existing.map(x => x.toLowerCase()));
+      const unused = NICE_NAMES.filter(n => !lowerSet.has(n.toLowerCase()));
+      if (unused.length > 0) return unused[Math.floor(Math.random() * unused.length)];
+      return `Aegis${existing.length + 1}`;
+    }
+
+    function addMoveRow(value) {
+      const li = document.createElement("li");
+      li.className = "flex items-center gap-2 bg-slate-950 border border-slate-800 rounded-xl p-2";
+      li.innerHTML = `
+        <span class="drag-handle cursor-grab text-slate-500 hover:text-slate-300 px-1 select-none font-bold">⋮⋮</span>
+        <input type="text" value="${escapeHtml(value)}" class="flex-1 bg-transparent text-sm focus:outline-none text-slate-100" />
+        <button type="button" class="remove-btn text-rose-400 hover:text-rose-300 px-2 text-lg leading-none">&times;</button>
+      `;
+      li.querySelector(".remove-btn").onclick = () => li.remove();
+      settingsMoveList.appendChild(li);
+    }
+
+    document.getElementById("openSettingsBtn").onclick = () => {
+      settingsError.classList.add("hidden");
+      settingsMoveList.innerHTML = "";
+      moves.forEach(m => addMoveRow(m));
+      if (sortableInstance) sortableInstance.destroy();
+      sortableInstance = new Sortable(settingsMoveList, { handle: ".drag-handle", animation: 150 });
+      settingsModal.classList.remove("hidden");
+    };
+
+    document.getElementById("closeSettingsBtn").onclick = () => settingsModal.classList.add("hidden");
+
+    document.getElementById("addMoveBtn").onclick = () => {
+      const current = Array.from(settingsMoveList.querySelectorAll("input")).map(i => i.value.trim());
+      addMoveRow(getRandomNiceName(current));
+    };
+
+    document.getElementById("resetDefaultBtn").onclick = () => {
+      settingsMoveList.innerHTML = "";
+      ["Rock", "Paper", "Scissors"].forEach(m => addMoveRow(m));
+    };
+
+    document.getElementById("saveSettingsBtn").onclick = async () => {
+      const newMoves = Array.from(settingsMoveList.querySelectorAll("input")).map(i => i.value.trim());
+      if (newMoves.some(m => !m)) return showSettingsError("Move titles cannot be empty.");
+      if (newMoves.length < 3 || newMoves.length % 2 === 0) return showSettingsError("Please provide an odd number of moves (3, 5, 7, ...).");
+      if (new Set(newMoves.map(m => m.toLowerCase())).size !== newMoves.length) return showSettingsError("All move titles must be unique.");
+
+      moves = newMoves;
+      settingsModal.classList.add("hidden");
+      renderGameUI();
+      await startNewRound();
+    };
+
+    function showSettingsError(msg) {
+      settingsError.textContent = msg;
+      settingsError.classList.remove("hidden");
+    }
+
+    // AI Help Bot Modal Logic
+    const helpModal = document.getElementById("helpModal");
+    const chatBox = document.getElementById("chatBox");
+    const chatInput = document.getElementById("chatInput");
+
+    document.getElementById("openHelpBtn").onclick = () => helpModal.classList.remove("hidden");
+    document.getElementById("openHelpBtn2").onclick = () => helpModal.classList.remove("hidden");
+    document.getElementById("closeHelpBtn").onclick = () => helpModal.classList.add("hidden");
+
+    document.getElementById("chatForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const q = chatInput.value.trim();
+      if (!q) return;
+      appendChat(q, true);
+      chatInput.value = "";
+
+      const res = await fetch("/api/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: q, moves })
+      });
+      const data = await res.json();
+      appendChat(data.answer, false);
+    };
+
+    function appendChat(text, isUser) {
+      const div = document.createElement("div");
+      div.className = isUser
+        ? "bg-indigo-600 text-white rounded-xl px-3 py-2 ml-8"
+        : "bg-slate-800 text-slate-100 rounded-xl px-3 py-2 mr-8 whitespace-pre-line";
+      div.textContent = text;
+      chatBox.appendChild(div);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    renderGameUI();
+    startNewRound();
+  </script>
+</body>
+</html>
